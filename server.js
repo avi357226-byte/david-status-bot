@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const ADMIN_CODE = process.env.ADMIN_CODE || '';
@@ -479,6 +479,7 @@ function statusView(c) {
 // ---------- HTML ----------
 const CSS = 'body{font-family:system-ui;max-width:680px;margin:20px auto;padding:14px}input,button,textarea,select{font-size:16px;padding:9px;margin:5px 0;width:100%;box-sizing:border-box}.card{border:1px solid #ccc;border-radius:10px;padding:12px;margin:12px 0}.item{border-bottom:1px solid #eee;padding:8px 0}.warn{background:#fdecea;border:1px solid #d33;padding:10px;border-radius:8px}.ok{background:#e6f4ea;border:1px solid #34a853;padding:10px;border-radius:8px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #eee;padding:6px;text-align:right;font-size:14px}.small{width:auto;display:inline-block;padding:5px 10px;font-size:14px}';
 const WARN_HTML = '<div class="warn">⚠️ זהו חיבור <b>לא־רשמי</b> לוואטסאפ. קיים סיכון שוואטסאפ תחסום את המספר המחובר. השימוש באחריות בעל המספר בלבד.</div>';
+const LOGOUT_HTML = '<form method="post" action="/logout" style="margin:0 0 10px"><button type="submit" style="width:auto;background:#d33;color:#fff;border:none;border-radius:8px;padding:8px 18px;font-weight:bold;cursor:pointer">🚪 יציאה</button></form>';
 
 const LANDING_HTML = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>בוט סטטוסים — כניסה</title><style>${CSS}</style></head>
@@ -499,6 +500,7 @@ function portalHtml(c) {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>הסטטוסים שלי — ${c.name}</title><style>${CSS}</style></head>
 <body><h2>🤖 הסטטוסים שלי — ${c.name}</h2>
+${LOGOUT_HTML}
 ${WARN_HTML}
 <div class="card"><h3>מצב חיבור</h3><div id="st">טוען…</div><div id="qr"></div></div>
 ${guardNote}
@@ -536,6 +538,7 @@ function adminHtmlPage() {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול לקוחות — בוט סטטוסים</title><style>${CSS}body{max-width:860px}</style></head>
 <body><h2>🛠️ ניהול לקוחות — בוט סטטוסים</h2>
+${LOGOUT_HTML}
 ${WARN_HTML}
 <div class="card"><h3>הוספת לקוח</h3>
 <label>שם הלקוח</label><input id="nname">
@@ -592,6 +595,13 @@ const server = http.createServer(async (req, res) => {
         clients: { total: store.clients.length, active: store.clients.filter(clientActive).length, connected, pending },
         tz: TZ, timeJerusalem: fmtJerusalem(Date.now())
       });
+    }
+    if (p === '/logout' && (req.method === 'POST' || req.method === 'GET')) {
+      // מוחק את שתי עוגיות ההתחברות (מנהל ולקוח) ומחזיר לדף הכניסה הראשי,
+      // כדי שאפשר יהיה לבחור מחדש בין כניסת מנהל לכניסת לקוח באותו דפדפן.
+      const clear = name => name + '=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT';
+      res.writeHead(302, { 'Set-Cookie': [clear('admin'), clear('client')], Location: '/' });
+      return res.end();
     }
     if (p === '/login' && req.method === 'POST') {
       const code = new URLSearchParams(await readBody(req)).get('code') || '';
